@@ -434,8 +434,9 @@ class Session:
 
 
 class Collector:
-    def __init__(self, cfg, open_ecu_port, gps):
+    def __init__(self, cfg, open_ecu_port, gps, port_label=None):
         self.cfg = cfg
+        self._where = f' on {port_label}' if port_label else ''   # for error messages
         self._open_ecu_port = open_ecu_port
         self.gps = gps
         self.commands = queue.Queue()
@@ -562,12 +563,12 @@ class Collector:
                 self._close_port()
             with self._lock:
                 self._status['failed_attempts'] += 1
-                self._status['last_error'] = str(e)
+                self._status['last_error'] = f'{e}{self._where}'
                 count = self._status['failed_attempts']
             if count == 1:
-                log.error('ECU not responding: %s', e)
+                log.error('ECU not responding%s: %s', self._where, e)
             else:
-                log.warning('ECU attempt %d failed: %s', count, e)
+                log.warning('ECU attempt %d failed%s: %s', count, self._where, e)
             return False
         with self._lock:
             again = self._status['failed_attempts'] > 0
@@ -813,7 +814,7 @@ def main(argv=None):
     except OSError as e:
         raise SystemExit(f'cannot use DATA_DIR {cfg["DATA_DIR"]}: {e}')
     gps = GpsReader(open_gps, set_system_clock=not args.mock)
-    collector = Collector(cfg, open_ecu, gps)
+    collector = Collector(cfg, open_ecu, gps, 'the mock ECU' if args.mock else cfg['ECU_PORT'])
     try:
         control = ControlServer(cfg['CONTROL_SOCKET'], collector, mock_ecu)
     except OSError as e:

@@ -51,6 +51,7 @@ session; see `PROTOCOL.md` for the commands and `spec.md` for the full design.
 | `CHANNEL_TEMPLATE.txt` | The normal channel set and column order (from `C-ComWP-logs/world_finals_run_4.log`) |
 | `C-ComWP-logs/` | Logs saved by C-Com WP: test data, and the source of the channel template |
 | `tools/decode_capture.py` | Decodes a USB capture of a C-Com WP session |
+| `tools/ecu_probe.py` | Run on the Pi to check the serial link to the ECU, step by step |
 | `deploy/` | systemd units, sudo rule, example settings file and `install.sh` for the Pi |
 | `tests/` | Automated tests, run against the simulated ECU |
 

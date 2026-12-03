@@ -1,7 +1,9 @@
 # F.A.S.T. ECU serial protocol, as seen in C-Com WP real-time logging
 
-Source: `prolific_usb_capture_20261113_101123.pcap` (USB capture of the PL2303 adapter)
-and `C-ComWP-logs/capture_run.log` (the log C-Com saved in the same session).
+Sources: `prolific_usb_capture_20261113_101123.pcap` (USB capture of the PL2303 adapter)
+and `C-ComWP-logs/capture_run.log` (the log C-Com saved in the same session), and a
+second capture, `prolific_usb_capture_20261202_114929.pcap`, of a session with known
+steps (section 7).
 Reproduce with: `python3 tools/decode_capture.py prolific_usb_capture_20261113_101123.pcap C-ComWP-logs/capture_run.log`
 
 Status words: **Verified** = checked against the capture/log. **Inferred** = fits the
@@ -21,9 +23,9 @@ capture clock within -20/+3 ms.)
 | Item | Value | Status |
 |---|---|---|
 | Adapter | Prolific PL2303 (067b:2303), Linux driver `pl2303`, `/dev/ttyUSB*` | Verified |
-| Speed / framing | 9600 baud, 10-bit frames (8N1) | Inferred from timing: 206 bytes in 213 ms. The SET_LINE_CODING payload is not in the capture. |
+| Speed / framing | 9600 baud, 8 data bits, no parity, 1 stop bit | Verified in the second capture: C-Com sets `80 25 00 00 00 00 07` (9600, 7 bits), then at once `80 25 00 00 00 00 08` (9600, 8N1). |
 | Control lines while talking | DTR asserted, RTS de-asserted | Verified. Whether the ECU/cable needs it: Unknown |
-| Echo | Every byte sent comes back, and C-Com waits for it before sending the next byte (about 3 ms per byte) | Verified. Whether the ECU or the cable produces it: Unknown |
+| Echo | Every byte sent comes back, and C-Com waits for it before sending the next byte | Verified: 1.9-5.8 ms after the byte is sent, over 508 bytes. Whether the ECU or the cable produces it: Unknown |
 
 ## 3. Commands
 
@@ -92,7 +94,40 @@ has not seen C-Com write.
 ## 6. Tests still needed on the car
 
 1. Skip steps 0-10.96 s of section 4 and confirm polling still works from a cold ECU.
+   (First attempt on the car, 2026-12: the Pi received nothing at all, not even the echo
+   of its first byte. See section 7.)
 2. ECU powered off: does a sent byte still echo? (Tells cable echo from ECU echo.)
+   `tools/ecu_probe.py` answers this.
 3. Send without waiting for each echo: does the ECU still accept the command?
 4. A capture with the engine running, so RPM, MAP and temperatures change.
 5. A capture with the 13-channel dashboard, to confirm the table grows to 0x00C3.
+
+## 7. Second capture: a session with known steps (2026-12-02)
+
+`prolific_usb_capture_20261202_114929.pcap`. The operator did, in order: CONNECT, SET UP
+LOGGING, ARM LOGGING, ARM LOGGING, TRIGGER LOGGING, STOP LOGGING, DISCONNECT.
+`tools/decode_capture.py` gives:
+
+| Time (s) | Traffic | Step |
+|---|---|---|
+| 0.3-4.8 | DTR/RTS toggling, 1200 baud 7E1 settings, no data | Windows probing the port when it appears (not C-Com) |
+| 7.69-7.71 | C-Com opens the port: 9600 8N1, DTR on, RTS off | CONNECT |
+| 7.72 | `FD E0 00 E0 07` -> `"SEFI8LO"` | CONNECT |
+| 7.74-10.12 | the same calibration and small reads as the first capture; `FF 00 54` now returns 04 (84 in the first capture) | CONNECT |
+| 10.1-39.6 | nothing | SET UP LOGGING |
+| 39.60 | the same 12 `FE` writes (same 11 channels), then the first `FC` | first ARM |
+| 39.6-78.68 | 389 `FC` polls, every 100.7 ms on average, all with valid checksums (engine off, all replies equal) | ARM, ARM, TRIGGER |
+| 78.68 | polling stops; nothing is sent | STOP |
+| 94.84 | DTR dropped (port closed) | DISCONNECT |
+
+Findings:
+* **The protocol is the same as in the first capture, and the same as what the Pi sends.**
+  ARM starts polling. The second ARM, TRIGGER and STOP send nothing to the ECU: TRIGGER
+  only makes C-Com start keeping the replies, and STOP only stops the polling.
+* **No hidden start-up step.** Between opening the port and the identity read, C-Com
+  sends no data. The only other USB traffic is the Prolific driver's own chip setup
+  (vendor requests to registers 0x08, 0x09, 0x0B, 0x05 and line coding), which the Linux
+  `pl2303` driver does in its own way.
+* **So a Pi that gets no echo at all is not missing a command.** The cause is below the
+  protocol: the wrong `/dev/tty` device, another program holding the port, an unpowered
+  ECU, or the cable. `tools/ecu_probe.py` checks these on the Pi.

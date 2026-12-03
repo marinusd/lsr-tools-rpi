@@ -156,6 +156,59 @@ class WriterTest(unittest.TestCase):
                 parse_ecu_log.header_bytes([channels[0]._replace(**change)])
 
 
+class ProbeTest(unittest.TestCase):
+    """tools/ecu_probe.py, run against the mock ECU."""
+
+    def run_probe(self, ecu):
+        sys.path.insert(0, os.path.join(ROOT, 'tools'))
+        import ecu_probe
+        lines = []
+        result = ecu_probe.probe(ecu, say=lines.append)
+        return result, '\n'.join(lines)
+
+    def test_answering_ecu(self):
+        result, text = self.run_probe(mock_serial.MockEcu())
+        self.assertEqual(result, 'ok')
+        self.assertIn("b'SEFI8LO'", text)
+
+    def test_silent_port(self):
+        self.assertEqual(self.run_probe(mock_serial.MockEcu(silent=True))[0], 'no_echo')
+
+    def test_echo_without_reply(self):
+        class EchoOnly(mock_serial.MockEcu):
+            def _byte(self, b):
+                pass                                 # echoes, never answers
+        self.assertEqual(self.run_probe(EchoOnly())[0], 'no_reply')
+
+    def test_gps_on_the_port(self):
+        class GpsPort:
+            timeout = 0.1
+
+            def __init__(self):
+                self.data = mock_serial.MockGps().readline() * 3
+
+            def read(self, n):
+                out, self.data = self.data[:n], self.data[n:]
+                return out
+
+            def write(self, b):
+                pass
+
+            def reset_input_buffer(self):
+                pass
+        self.assertEqual(self.run_probe(GpsPort())[0], 'nmea')
+
+    def test_collector_error_names_the_port(self):
+        cfg = {name: default for name, _k, default, _h in col.PARAMS}
+        cfg.update(ECU_ECHO_TIMEOUT_MS=20, GPS_SYNC_WAIT_S=0, ECU_START_RETRIES=1,
+                   DATA_DIR=tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, cfg['DATA_DIR'])
+        ecu = mock_serial.MockEcu(silent=True)
+        c = col.Collector(cfg, lambda: ecu, StubGps(), '/dev/ttyUSB7')
+        self.assertFalse(c._attempt())
+        self.assertEqual(c.status()['last_error'], 'no echo for byte FD on /dev/ttyUSB7')
+
+
 class LinkTest(unittest.TestCase):
     """spec.md 3.D.1 and 3.D.2, against the bytes seen in the capture"""
 

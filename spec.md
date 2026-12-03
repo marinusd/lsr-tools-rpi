@@ -225,7 +225,7 @@ The ECU does not stream data and has no ARM or TRIGGER command. It is a polled m
 Each statement below is marked **Verified** (seen in the capture and checked against `capture_run.log`), or **[TBD]** (not yet tested on the car; see D.7).
 
 #### D.1 Link and byte handling
-* **Port settings:** 9600 bps, 8N1, no flow control, DTR asserted, RTS de-asserted. (DTR/RTS: Verified. 9600 and 10-bit frames: derived from timing, 206 bytes in 213 ms; the capture does not contain the line-coding request.) The adapter is a Prolific PL2303 (USB 067b:2303), handled by the Linux `pl2303` driver.
+* **Port settings:** 9600 bps, 8N1, no flow control, DTR asserted, RTS de-asserted. (Verified: the second capture, 2026-12-02, shows C-Com setting 9600 8N1, DTR on and RTS off.) The adapter is a Prolific PL2303 (USB 067b:2303), handled by the Linux `pl2303` driver.
 * **Echo:** every byte the collector sends comes back on the receive line (Verified). The collector sends **one byte at a time**: write the byte, read one byte back within `ECU_ECHO_TIMEOUT_MS`, and compare. A missing or different echo aborts the command and counts as a failed command. Whether the ECU or the cable produces the echo, and whether the ECU needs this pacing, is **[TBD]**; the collector does what the PC does.
 * **Before each command** the collector discards any unread input.
 * **Checksum:** where a reply has one, it is the sum of the reply's data bytes, modulo 256, sent as the last byte.
