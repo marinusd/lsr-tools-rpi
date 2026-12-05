@@ -52,6 +52,9 @@ session; see `PROTOCOL.md` for the commands and `spec.md` for the full design.
 | `C-ComWP-logs/` | Logs saved by C-Com WP: test data, and the source of the channel template |
 | `tools/decode_capture.py` | Decodes a USB capture of a C-Com WP session |
 | `tools/ecu_probe.py` | Run on the Pi to check the serial link to the ECU, step by step |
+| `tools/make_check_logs.py` | Writes small C-Com WP logs for checking the `.log` writer in C-Com WP |
+| `prolific_usb_capture_*.pcap` | USB captures of C-Com WP sessions, the evidence for `PROTOCOL.md` |
+| `gemini-code/` | An earlier, separate draft of the collector and web server. Not used or installed; the current code is in the top directory |
 | `deploy/` | systemd units, sudo rule, example settings file and `install.sh` for the Pi |
 | `tests/` | Automated tests, run against the simulated ECU |
 
@@ -70,7 +73,7 @@ Run the tests with:
 
 ## Install on the Pi
 
-On Raspberry Pi OS Lite (Debian 12), from a copy of this repository:
+On Raspberry Pi OS Lite (Debian 12 Bookworm or Debian 13 Trixie; not yet tested on either), from a copy of this repository:
 
     sudo sh deploy/install.sh
 
@@ -83,7 +86,13 @@ set `ECU_PORT` and `GPS_PORT` in `/etc/ecu_hub/collector.conf` and run
 
 ## Status
 
-Tested against the simulated ECU only. It has not yet been run against a real
-ECU, and the install script and services have not yet been run on a Pi. Some channels (temperatures, MAP, Scaled RPM, fuel flow) are written as
+Tested against the simulated ECU only. The first attempt on the car (December
+2026) failed at the link level: the Pi received nothing from the ECU, not even the
+echo of its first byte. A second USB capture of C-Com WP showed it sends nothing the
+Pi leaves out, so the cause is below the protocol (port, cable, power, or another
+program on the port); `tools/ecu_probe.py` is the next step. See `PROTOCOL.md`
+sections 6 and 7. The install script and services have not yet been run on a Pi.
+
+Some channels (temperatures, MAP, Scaled RPM, fuel flow) are written as
 raw counts until their conversions are confirmed. `spec.md` section 3.D.7
 lists the checks still to be done on the car.

@@ -12,7 +12,7 @@ evidence but untested. **Unknown** = needs a test on the car.
 ## 1. Main finding
 
 The ECU never streams and never sends a header. It is a polled memory-access
-protocol: the PC writes a list of 8-bit RAM addresses into the ECU, then asks for the
+protocol: the PC writes a list of one-byte RAM addresses into the ECU, then asks for the
 values at those addresses about every 100 ms. The `.log` header, the channel table and
 the millisecond timestamps are all produced by C-Com on the PC. (Verified: all 175 log
 records equal the replies to the last 175 polls, and the log's ms values track the
@@ -29,7 +29,7 @@ capture clock within -20/+3 ms.)
 
 ## 3. Commands
 
-All addresses are 16-bit, high byte first. Checksum = sum of the data bytes, mod 256.
+Addresses in commands are 16-bit, high byte first. Poll-table entries (below) are single bytes, so they can only name RAM 0x01-0xFF. Checksum = sum of the data bytes, mod 256.
 
 | Sent | Reply (after the echo) | Meaning | Status |
 |---|---|---|---|
@@ -87,9 +87,11 @@ start saving records. Which C-Com button caused each is not visible in the captu
 
 For every byte sent: read the echo back and compare before sending the next byte.
 
-Safety: `FE` writes ECU memory. The Pi code should refuse any write outside
-0x00B6-0x00C1 (the only addresses C-Com wrote) and should never write an address it
-has not seen C-Com write.
+Safety: `FE` writes ECU memory. The Pi code should never write an address it has not
+seen C-Com write. So far that is 0x00B6-0x00C1 (11 channels and the end marker), and
+the Pi refuses any write outside it. The limit is raised only after a capture shows C-Com
+writing a longer table (section 6, item 5); `spec.md` 3.D.2 makes it the setting
+`ECU_POLL_TABLE_MAX_CHANNELS`.
 
 ## 6. Tests still needed on the car
 
@@ -204,4 +206,6 @@ conversion yet; MAP 245 matches the engine-off reading at sea level in `dyno_run
 * **Only sections 4 and 8 matter to the Pi**, and it sends the same bytes.
 * **So a Pi that gets no echo at all is not missing a command.** The cause is below the
   protocol: the wrong `/dev/tty` device, another program holding the port, an unpowered
-  ECU, or the cable. `tools/ecu_probe.py` checks these on the Pi.
+  ECU, or the cable. Some interface cables take their power from DTR or RTS, and Linux
+  and Windows may set those lines in a different order when the port opens (Inferred;
+  worth checking with the cable's documentation or a meter). `tools/ecu_probe.py` checks these on the Pi.

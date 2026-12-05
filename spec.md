@@ -6,7 +6,7 @@ The objective is to build a low-overhead, memory-optimized telemetry application
 ---
 
 ## 2. Tech Stack & Environment
-* **Platform Target:** Raspberry Pi 3b (ARMv7, 1GB RAM) running Raspberry Pi OS Lite (Headless Debian 12).
+* **Platform Target:** Raspberry Pi 3b (1GB RAM; its Cortex-A53 CPU runs either the 32-bit `armhf` or the 64-bit `arm64` image) running Raspberry Pi OS Lite, headless. Raspberry Pi OS is based on Debian 12 (Bookworm) up to September 2025 and on Debian 13 (Trixie) since October 2025. The install has not yet been run on either; record here which image and release it was tested on.
 * **Programming Runtime:** Python 3.11+
 * **Dependencies (Production Core):**
   * `pyserial`: Interface communication handling for both the ECU and GPS USB serial connections.
@@ -59,7 +59,7 @@ Each logging session (Section 3.D) produces exactly **one CSV file**, and, unles
 
 ### C. ECU Log File Format (derived from `world_finals_run_4.log` and `dyno_run_2.log`)
 
-This section documents the binary layout of `world_finals_run_4.log`, a log saved by the F.A.S.T. ECU software. It was reverse-engineered from two samples: `world_finals_run_4.log` (11 channels, 3,146 records, collected at a density altitude of about 6,000 ft) and `dyno_run_2.log` (13 channels in a different order, 634 records, collected at a density altitude of about 150 ft and 75 °F). Every offset below was verified against both. Items marked **[TBD]** are not yet confirmed.
+This section documents the binary layout of the logs saved by the F.A.S.T. ECU software (C-Com WP). It was reverse-engineered from `world_finals_run_4.log` (11 channels, 3,146 records, collected at a density altitude of about 6,000 ft) and `dyno_run_2.log` (13 channels in a different order, 634 records, collected at a density altitude of about 150 ft and 75 °F), and later checked against a third sample, `capture_run.log` (11 channels, 175 records, see below). Every offset below was verified against all three. Items marked **[TBD]** are not yet confirmed.
 
 > **Where the samples are:** the three C-Com WP logs named in this specification (`world_finals_run_4.log`, `dyno_run_2.log` and `capture_run.log`) are in the repository's `C-ComWP-logs/` directory.
 
@@ -114,7 +114,7 @@ Channel table in `world_finals_run_4.log` (the last column is the first record d
 | 2 | `Battery (V)` | `VDC` | 0x26 | 0 | 0.108 | 0 | 8 to 17 | `%5.1f` | 100 → 10.8 V |
 | 3 | `Actual A/F` | | 0x96 | 0 | 0.0625 | 0 | 9 to 17 | `%5.2f` | 205 → 12.81 |
 | 4 | `Target A/F` | | 0x92 | 0 | 0.0625 | 0 | 9 to 17 | `%5.1f` | 214 → 13.38 |
-| 5 | `O2 Corr. (%)` | | 0x4A | 0 | 0.78125 | −100 | −50 to 50 | `%5.1f` | 158 → 23.4 % |
+| 5 | `O2 Corr. (%)` | | 0x4A | 0 | 0.7813 | −100 | −50 to 50 | `%5.1f` | 158 → 23.4 % |
 | 6 | `MAP (PSIA)` | | 0x2A | 8 | 1 | 0 | −13 to 50 | `%5.1f` | 156 → **[TBD]** |
 | 7 | `Air Temp(*F)` | `(*F)` | 0x28 | 1 | 1 | 0 | −40 to 200 | `%5.1f` | 128 → **[TBD]** |
 | 8 | `Coolant(*F)` | `Deg (*F)` | 0x24 | 1 | 1 | 0 | −40 to 250 | `%5.1f` | 39 → **[TBD]** |
@@ -131,7 +131,7 @@ Channel table in `dyno_run_2.log`: the same definitions in a different order, pl
 | 3 | `Battery (V)` | 0x26 | 0 | 0.108 | 8 to 17 | 108 |
 | 4 | `TPS (%)` | 0x22 | 0 | 0.392157 | 0 to 100 | 41 |
 | 5 | `Spark(*BTDC)` | 0x83 | 0 | 0.25 | 0 to 100 | 140 |
-| 6 | `O2 Corr. (%)` | 0x4A | 0 | 0.78125 | −50 to 50 | 159 |
+| 6 | `O2 Corr. (%)` | 0x4A | 0 | 0.7813 | −50 to 50 | 159 |
 | 7 | `Inj. DC (%)` | 0xB5 | 4 | 0.128 | 0 to 100 | 41 |
 | 8 | `MAP (PSIA)` | 0x2A | 8 | 1 | −13 to 50 | 203 |
 | 9 | `Air Temp(*F)` | 0x28 | 1 | 1 | −40 to 200 | 222 |
@@ -206,6 +206,9 @@ The capture settled the open questions of earlier drafts:
 * **Reply order is not record order.** The ECU returns values in poll-table order (ascending channel index, C.2). The collector must map each reply byte back to its channel.
 * **The record-count field (C.4)** is written by the PC when it saves the file. It has no meaning on the serial link.
 
+#### C.8 Acceptance check for the parser
+A reference parser, given `capture_run.log`, must report 11 channels in the same order as `world_finals_run_4.log`, a record size of 26, 175 records, and a last timestamp of 17,406 ms. Given `dyno_run_2.log`, it must report 13 channels in the order of the second table in C.3, a record size of 30, 634 records, and a last timestamp of 63,296 ms. Given `world_finals_run_4.log`, it must report: 11 channels with the names in C.3, a record size of 26, 3,146 records, first timestamp 0 ms, last timestamp 314,500 ms, and a first record of TPS 21.6 %, RPM 4000, Battery 10.8 V, Actual A/F 12.81, Target A/F 13.38, O2 Corr. 23.4 %, Spark 35.75°, Inj. DC 5.2 %.
+
 #### C.9 Writing this format (the collector's `.log` file)
 The collector also writes each session in this format, so that it can be opened in C-Com WP, which applies its own conversions (including the temperature and MAP conversions that 3.C.6 does not yet have). The file has no GPS data.
 * **Header:** built from the channel template exactly as C.2–C.4 describe, with the layout block and the four unknown data-header values written as the constants seen in every sample. Verified: the writer reproduces all three sample logs byte for byte, both from their own headers and (for `world_finals_run_4.log`) from `CHANNEL_TEMPLATE.txt`.
@@ -214,9 +217,6 @@ The collector also writes each session in this format, so that it can be opened 
 * **Record count:** C-Com WP trusts the count in the header. It shows no records beyond it, and a count of 0 shows no data (tested 2026-11-17). The collector therefore writes the header with a count of 0, and at every flush (`FLUSH_INTERVAL_S`, 1 s) first forces the records to disk and then writes the new count. After a power cut the count is never ahead of the records on disk, and at most the last second of records is hidden from C-Com WP. `python3 parse_ecu_log.py FILE --repair` sets the count to the complete records in the file and makes them visible again.
 * **Name:** the CSV's name with `.log` in place of `.csv`. The collector never overwrites either file: if either name exists, both move to the next `_N` suffix.
 * **Timing:** the 100 ms average and the 78–125 ms jitter in the samples are the PC's poll timer, not an ECU property.
-
-#### C.8 Acceptance check for the parser
-A reference parser, given `capture_run.log`, must report 11 channels in the same order as `world_finals_run_4.log`, a record size of 26, 175 records, and a last timestamp of 17,406 ms. Given `dyno_run_2.log`, it must report 13 channels in the order of the second table in C.3, a record size of 30, 634 records, and a last timestamp of 63,296 ms. Given `world_finals_run_4.log`, it must report: 11 channels with the names in C.3, a record size of 26, 3,146 records, first timestamp 0 ms, last timestamp 314,500 ms, and a first record of TPS 21.6 %, RPM 4000, Battery 10.8 V, Actual A/F 12.81, Target A/F 13.38, O2 Corr. 23.4 %, Spark 35.75°, Inj. DC 5.2 %.
 
 ### D. Polling the ECU (derived from the serial capture; details in `PROTOCOL.md`)
 
@@ -246,10 +246,11 @@ All four are Verified (13 block reads, 12 writes, 228 polls, every checksum corr
 * **Poll table:** RAM `0x00B6` upward holds one 8-bit address per channel, ended by a `00` entry. For channel *i* (0-based) the collector sends `FE 00 (B6 + i) id`, then `FE 00 (B6 + N) 00`. `id` is the channel's Channel ID (C.3).
 * **Table order:** ascending channel index (C.2), which is what the PC does. Whether the ECU accepts another order is **[TBD]**, so the collector must not use one.
 * **Poll reply:** `FC` returns *N* value bytes in table order and one checksum byte, about 13 ms after the echo for 11 channels (Verified). The collector reads exactly *N* + 1 bytes within `ECU_REPLY_TIMEOUT_MS` and checks the checksum.
-* **Captured example (11 channels):** table `46 24 28 22 26 83 B5 4A 92 2A 96 00` at `0x00B6`–`0x00C1` (RPM, Coolant, Air Temp, TPS, Battery, Spark, Inj. DC, O2 Corr., Target A/F, MAP, Actual A/F); reply `00 B2 FE 1C 6C 50 00 80 00 F0 FF F7`.
-* **Channel template:** the channels of a session come from the header of a C-Com log file (3.C) named by `ECU_CHANNEL_TEMPLATE`. To change the logged channels, the operator sets up the dashboard in the PC software, saves a short log, and copies that file to the Pi. Only the header is used. The collector reads the template at the start of every session.
-* **Text template:** `ECU_CHANNEL_TEMPLATE` may instead name a text file holding the same channel table, one channel per line, with the columns `name, unit, index, id, conv, scale, offset, display_min, display_max, format, flag`. Lines starting with `#` are comments. The order of the lines is the order of the ECU columns in the CSV; the poll table is still written in ascending `index` order. `python3 parse_ecu_log.py LOGFILE --template OUT.txt` writes such a file from a C-Com log. The repository's `CHANNEL_TEMPLATE.txt`, extracted from `world_finals_run_4.log` (11 channels starting `TPS (%), RPM, Battery (V)`), is the normal channel set and order.
-* **Write guard (safety):** `FE` changes ECU memory. The collector must refuse to send any `FE` whose address is outside `0x00B6` … `0x00B6 + ECU_POLL_TABLE_MAX_CHANNELS`, and must have no other code path that sends `FE`. Only `0x00B6`–`0x00C1` (11 channels and the end marker) were seen being written, so `ECU_POLL_TABLE_MAX_CHANNELS` defaults to **11**. A template with more channels is refused with a clear error until a capture confirms a longer table (D.7).
+* **Captured example (11 channels, first capture, 2026-11-13):** table `46 24 28 22 26 83 B5 4A 92 2A 96 00` at `0x00B6`–`0x00C1` (RPM, Coolant, Air Temp, TPS, Battery, Spark, Inj. DC, O2 Corr., Target A/F, MAP, Actual A/F); reply `00 B2 FE 1C 6C 50 00 80 00 F0 FF F7`. (The second capture's reply, `00 BB B9 1C 71 50 00 80 00 F5 FF C5`, is in `PROTOCOL.md` §7.4.)
+* **Channel template:** the channels of a session come from the file named by `ECU_CHANNEL_TEMPLATE`, read at the start of every session. It is either a text template (the default, below) or a C-Com log file (3.C). The collector tells them apart by content.
+* **C-Com log as template:** to change the logged channels this way, the operator sets up the dashboard in the PC software, saves a short log, and copies that file to the Pi. Only the header is used.
+* **Text template (default):** a text file holding the same channel table, one channel per line, with the columns `name, unit, index, id, conv, scale, offset, display_min, display_max, format, flag`. Lines starting with `#` are comments. The order of the lines is the order of the ECU columns in the CSV; the poll table is still written in ascending `index` order. `python3 parse_ecu_log.py LOGFILE --template OUT.txt` writes such a file from a C-Com log. The repository's `CHANNEL_TEMPLATE.txt`, extracted from `world_finals_run_4.log` (11 channels starting `TPS (%), RPM, Battery (V)`), is the normal channel set and order.
+* **Write guard (safety):** `FE` changes ECU memory. Only addresses seen being written by C-Com WP may be written. The collector must refuse to send any `FE` whose address is outside `0x00B6` … `0x00B6 + ECU_POLL_TABLE_MAX_CHANNELS`, and must have no other code path that sends `FE`. Only `0x00B6`–`0x00C1` (11 channels and the end marker) were seen being written, so `ECU_POLL_TABLE_MAX_CHANNELS` defaults to **11**. A template with more channels is refused with a clear error. `ECU_POLL_TABLE_MAX_CHANNELS` may be raised only after a capture shows C-Com WP writing the longer table (D.7, item 5); the mock tests raise it to 13 against the mock ECU only.
 * **What the PC does that the collector does not:** on connecting, the PC reads the 2 KB calibration (`0x7800`–`0x7FFF`) and three small values (`FF 00 54`, `FF 7F FF`, `FD 7F FD 7F FF`). None of the logging traffic depends on them. That they can be skipped is **[TBD]** until tried from a cold ECU.
 
 #### D.3 Session sequence and rules
@@ -287,7 +288,7 @@ Session rules:
 * The **collector** is the only process that opens the ECU serial port.
 * **By default the collector starts logging by itself at start-up:** with `ECU_AUTOSTART = true` (the default), it runs the STARTING sequence as soon as the GPS clock has been set, or after `GPS_SYNC_WAIT_S` if no GPS fix has arrived (the session's file then goes in `unsynced/`; see 3.A). No action on the web page is needed. If the ECU does not answer, the collector retries as described in D.5.
 * With `ECU_AUTOSTART = false`, the collector stays IDLE at start-up and waits for `NEW_SESSION` from the web page.
-* The **web interface** asks the collector to act through a local control socket, `/run/ecu_hub/control.sock` (a Unix domain socket that only the `ecu-web` service user can access). Commands:
+* The **web interface** asks the collector to act through a local control socket, `/run/ecu_hub/control.sock` (a Unix domain socket that only the `ecu-collector` user and members of the `ecu-hub` group, which includes `ecu-web`, can access; see Section 5). Commands:
   * `NEW_SESSION`: end any current session, then run the STARTING sequence (which re-reads the channel template and starts a new file). In WAITING, it makes an attempt at once instead of waiting for the next retry.
   * `STOP`: stop polling, end the current session, and stop any retrying. The collector then stays IDLE until `NEW_SESSION` or a collector restart.
   * `STATUS`: return the state, the current file path, rows written, failed polls in this session, the time of the last row and, when WAITING, the number of failed attempts, the last error, and when the next attempt is due.
@@ -303,7 +304,7 @@ Session rules:
 * **Logging to the system journal:** the collector logs the first failure in full, then one short line per failed retry, and one line when the connection is made again.
 
 #### D.6 Parameters
-Read at start-up from `/etc/ecu_hub/collector.conf`, each with a command-line override for testing:
+Read at start-up from `/etc/ecu_hub/collector.conf`, each with a command-line override for testing (for example `--ecu-port`). The conversion parameters are listed in 3.C.6. An unknown name in the file stops the collector with an error.
 
 | Parameter | Type | Default | Meaning |
 |---|---|---|---|
@@ -320,10 +321,19 @@ Read at start-up from `/etc/ecu_hub/collector.conf`, each with a command-line ov
 | `ECU_POLL_TABLE_MAX_CHANNELS` | integer | `11` | Largest channel count the collector will write to the poll table (write guard, D.2) |
 | `GPS_SYNC_WAIT_S` | integer | `60` | At start-up, the longest the collector waits for a GPS time fix before its first attempt |
 | `WRITE_NATIVE_LOG` | boolean | `true` | Also write each session as a C-Com WP log beside the CSV (3.C.9) |
+| `GPS_PORT` | path | `/dev/ttyACM0` | GPS serial device. As with `ECU_PORT`, a `/dev/serial/by-id/…` path is recommended. |
+| `GPS_BAUD` | integer | `9600` | GPS serial speed (3.B) |
+| `FILE_TIMEZONE` | IANA zone name | unset (the Pi's local time zone) | Time zone of day-directory and file names (3.A) |
+| `FLUSH_INTERVAL_S` | number | `1` | How often rows are forced to disk, and the `.log` record count updated (3.C.9) |
+| `DATA_DIR` | path | `/var/log/ecu_hub/data` | Where the day directories go (3.A) |
+| `CONTROL_SOCKET` | path | `/run/ecu_hub/control.sock` | Control socket for the web interface (D.4) |
 
 The command bytes (`FC`, `FD`, `FE`) and the poll-table base address `0x00B6` are constants in the code, not parameters: a wrong value could write to the wrong ECU memory.
 
 #### D.7 Open items, each needing a test on the car **[TBD]**
+
+**First attempt on the car (2026-12): failed at the link level.** The Pi received nothing, not even the echo of its first byte. The second capture (2026-12-02, `PROTOCOL.md` §7) showed that C-Com sends nothing the Pi leaves out, so the cause is below the protocol (port, cable, power, or another program holding the port). Run `tools/ecu_probe.py` on the Pi before the items below.
+
 1. Starting from a cold ECU with the D.3 sequence only (no calibration read) works.
 2. With the ECU switched off, a sent byte is or is not echoed (cable echo or ECU echo).
 3. Whether the ECU accepts bytes sent without waiting for each echo.
@@ -336,7 +346,7 @@ The command bytes (`FC`, `FD`, `FE`) and the poll-table base address `0x00B6` ar
 ## 4. Functional Requirements
 
 ### Tier 1: Data Ingestion & GPS Synchronization (`collector.py`)
-* **Authoritative Clock Synchronization:** Since the Raspberry Pi 3b lacks an internal battery-backed Real-Time Clock (RTC), the collector must parse the first valid `$GPRMC` or `$ZDA` sentence from the GPS stream, validate the time lock, and issue a privileged system call (e.g., `timedatectl` or `date -s`) to set the system clock before writing logs.
+* **Authoritative Clock Synchronization:** Since the Raspberry Pi 3b lacks an internal battery-backed Real-Time Clock (RTC), the collector must parse the first valid RMC or ZDA sentence (any talker ID, e.g. `$GPRMC`, `$GNRMC`, `$GPZDA`) from the GPS stream, validate the time lock, and issue a privileged system call (e.g., `timedatectl` or `date -s`) to set the system clock before writing logs.
 * **Asynchronous Multi-Threaded Read Loop:** 
   * Thread A continuously monitors the GPS USB serial interface port, extracting lat/long coordinates and speed. It handles NMEA conversions, notably multiplying knots data fields by `1.150779` to derive instantaneous integer or float **MPH values**.
   * Thread B runs the ECU poll loop (Section 3.D), matching each poll reply with the latest thread-safe memory snapshot of current GPS spatial tracking data.
@@ -350,7 +360,7 @@ The command bytes (`FC`, `FD`, `FE`) and the poll-table base address `0x00B6` ar
 * Shows the collector's state from `STATUS`, with **New session** and **Stop logging** buttons that send `NEW_SESSION` and `STOP` over the control socket (Section 3.D.4). The status page refreshes itself every 5 seconds.
 * A **Shut down Pi** button opens a confirmation page. Confirming checks the sudo rule (`sudo -n -l systemctl poweroff`) and shows an error if it is missing; otherwise it sends `STOP` to the collector, shows a page telling the operator to wait for the green light to stop flashing before removing power, and runs `sudo -n systemctl poweroff` 3 seconds later, so that the page reaches the browser first. With `server.py --mock` the button never shuts anything down.
 * A **Restart collector service** button runs `sudo -n systemctl restart ecu-collector.service` (Section 5). It is the way to recover when the collector is not running and `STATUS` cannot be reached.
-* Only names of the forms `YYYY-MM-DD` or `unsynced` (directories), `log_*.csv` and `plot_*.png` are served. Anything else returns 404.
+* Only names of the forms `YYYY-MM-DD` or `unsynced` (directories), `log_*.csv`, `log_*.log` and `plot_*.png` are served. Anything else returns 404.
 
 ### Tier 3: Visualization Generator
 * Provides a selection interface allowing users to select a log, choose multiple variable fields from that CSV's own header row (columns differ between sessions; see 3.B), for example graphing engine `RPM` alongside vehicle `GPS_Speed_MPH`, and trigger plot graphics rendering.
